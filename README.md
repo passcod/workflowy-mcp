@@ -1,31 +1,28 @@
 # workflowy-mcp
 
 A small remote MCP server that lets Claude (web and mobile) use the Workflowy API.
-One file, no database. Your Workflowy key stays in your host's secrets.
+One file, no database, nothing to configure on the server.
+
+You give your Workflowy API key to Claude's connector. Claude sends it with each request, and
+this server passes it on to Workflowy. The key is never stored or logged here.
 
 ## Deploy to Fly
 
-Get a key from https://workflowy.com/api-key, then run this in this folder:
-
 ```sh
 fly launch --copy-config --no-deploy
-export MCP_TOKEN=$(openssl rand -hex 32); echo "$MCP_TOKEN"   # save this
-fly secrets set MCP_TOKEN="$MCP_TOKEN" WORKFLOWY_API_KEY="your-key"
 fly deploy --ha=false
 ```
 
 Check it: `https://YOUR-APP.fly.dev/health` should show `{"ok":true}`.
 
-Railway also works: deploy the repo (it uses the Dockerfile) and set the same two variables.
+Railway also works: deploy the repo (it uses the Dockerfile) and generate a public domain.
 
 ## Connect Claude
 
-1. Open https://claude.ai/customize/connectors and add a custom connector.
-2. URL: `https://YOUR-APP.fly.dev/mcp`
-3. Sign-in method: **API key**, sent as `Authorization: Bearer`. Paste `MCP_TOKEN`, not the Workflowy key.
-
-If you don't see an API key option, choose **No sign-in** and use
-`https://YOUR-APP.fly.dev/mcp/YOUR_MCP_TOKEN` as the URL. Treat that URL as a password.
+1. Get a key from https://workflowy.com/api-key
+2. Open https://claude.ai/customize/connectors and add a custom connector.
+3. URL: `https://YOUR-APP.fly.dev/mcp`
+4. Sign-in method: **API key**, sent as `Authorization: Bearer`. Paste your Workflowy key.
 
 ## Tools
 
@@ -37,6 +34,9 @@ minute, so the last one is kept in memory and results can lag by about a minute.
 
 ## Good to know
 
-- Anyone with `MCP_TOKEN` can read, change and delete your whole outline. To rotate it, run
-  `fly secrets set MCP_TOKEN=...` and update the connector.
+- Anyone who finds the server's URL can use it, but only with a Workflowy key of their own.
+  It gives no access to your outline.
+- Up to five recent outlines are held in memory for search, separated by key. They are never
+  written to disk, and are gone when the machine stops.
+- To cut off access, revoke the key in Workflowy.
 - `delete_node` is permanent. Set it to "needs approval" in Claude, or remove that tool from `server.js`.

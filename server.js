@@ -1,21 +1,21 @@
 // Thin remote MCP wrapper around the Workflowy REST API.
 // https://workflowy.com/api-reference/
+// Each request carries the caller's own Workflowy API key as its bearer token.
+// The key is passed on to Workflowy and is never stored or logged.
 import http from "node:http";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 
-const { WORKFLOWY_API_KEY, MCP_TOKEN, PORT = 8080 } = process.env;
+const PORT = process.env.PORT || 8080;
 const API = process.env.WORKFLOWY_API_URL || "https://workflowy.com/api/v1";
-if (!WORKFLOWY_API_KEY) throw new Error("WORKFLOWY_API_KEY is not set");
-if (!MCP_TOKEN || MCP_TOKEN.length < 32) throw new Error("MCP_TOKEN must be at least 32 characters");
 
 // ---------- Workflowy API ----------
-async function wf(method, path, body) {
+async function request(key, method, path, body) {
   const res = await fetch(API + path, {
     method,
-    headers: { Authorization: `Bearer ${WORKFLOWY_API_KEY}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(60_000),
   });
@@ -28,24 +28,30 @@ const byPriority = (a, b) => a.priority - b.priority;
 const node = (id) => `/nodes/${encodeURIComponent(id.replace(/^.*#\//, ""))}`;
 
 // The API has no search, and full export is limited to 1 request/minute,
-// so keep the last export in memory and refresh it once it is a minute old.
-let cache, loading;
-async function outline() {
-  if (cache && Date.now() - cache.at < 61_000) return cache;
-  loading ??= wf("GET", "/nodes-export")
-    .then(({ nodes }) => {
-      const byId = new Map(nodes.map((n) => [n.id, n]));
-      const children = new Map();
-      for (const n of nodes) {
-        const p = n.parent_id ?? null;
-        children.has(p) ? children.get(p).push(n) : children.set(p, [n]);
-      }
-      for (const list of children.values()) list.sort(byPriority);
-      cache = { at: Date.now(), nodes, byId, children };
-      return cache;
-    })
-    .finally(() => (loading = undefined));
-  return loading;
+// so keep each key's last export in memory and refresh it once it is a minute old.
+// Entries are looked up by a hash of the key, so one key can never see another's data.
+const cache = new Map();
+const MAX_CACHED = 5;
+async function loadOutline(key) {
+  const slot = createHash("sha256").update(key).digest("hex");
+  const hit = cache.get(slot);
+  if (hit && Date.now() - hit.at < 61_000) return hit.data;
+  const data = request(key, "GET", "/nodes-export").then(({ nodes }) => {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const children = new Map();
+    for (const n of nodes) {
+      const p = n.parent_id ?? null;
+      children.has(p) ? children.get(p).push(n) : children.set(p, [n]);
+    }
+    for (const list of children.values()) list.sort(byPriority);
+    return { at: Date.now(), nodes, byId, children };
+  });
+  const entry = { at: Date.now(), data };
+  cache.delete(slot);
+  cache.set(slot, entry);
+  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
+  data.catch(() => cache.get(slot) === entry && cache.delete(slot)); // don't keep failures
+  return data;
 }
 const plain = (s) => (s ?? "").replace(/<[^>]+>/g, "");
 const isDone = (n) => Boolean(n.completed ?? n.completedAt);
@@ -64,7 +70,9 @@ const READ = { readOnlyHint: true };
 const WRITE = { readOnlyHint: false, destructiveHint: false };
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true };
 
-function buildServer() {
+function buildServer(key) {
+  const wf = (...args) => request(key, ...args);
+  const outline = () => loadOutline(key);
   const server = new McpServer({ name: "workflowy", version: "1.0.0" });
   const tool = (name, annotations, description, inputSchema, run) =>
     server.registerTool(name, { description, inputSchema, annotations }, async (args) => {
@@ -164,22 +172,17 @@ function buildServer() {
 }
 
 // ---------- HTTP ----------
-const hash = (s) => createHash("sha256").update(s).digest();
-const tokenOk = (t) => timingSafeEqual(hash(t), hash(MCP_TOKEN));
-
 http.createServer(async (req, res) => {
   const send = (code, msg) => res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify(msg));
   const path = req.url.split("?")[0];
   if (path === "/health") return send(200, { ok: true });
 
-  // Token goes in "Authorization: Bearer <token>", or in the URL as /mcp/<token>.
-  const match = path.match(/^\/mcp(?:\/([^/]+))?$/);
-  if (!match) return send(404, { error: "not found" });
-  const token = match[1] ?? req.headers.authorization?.replace(/^Bearer\s+/i, "") ?? "";
-  if (!tokenOk(token)) return send(401, { error: "unauthorized" });
+  if (path !== "/mcp") return send(404, { error: "not found" });
+  const key = req.headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  if (!key) return send(401, { error: "Send your Workflowy API key as a bearer token" });
   if (req.method !== "POST") return send(405, { error: "method not allowed" });
 
-  const server = buildServer(); // stateless: a fresh server per request
+  const server = buildServer(key); // stateless: a fresh server per request
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => { transport.close(); server.close(); });
   try {
