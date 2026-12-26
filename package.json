@@ -14,5 +14,6 @@
     "@modelcontextprotocol/sdk": "1.32.3",
     "zod": "4.6.7"
   },
-  "description": "Remote MCP server for the Workflowy API"
+  "description": "Remote MCP server for the Workflowy API",
+  "license": "CC0-1.0"
 }

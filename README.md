@@ -90,3 +90,7 @@ Only at `/mcp/allow-delete`: `delete_node`
 
 `npm ci && npm test` runs the server against a fake Workflowy API. Pushes to `main` are tested
 and then deployed to the public server, using a `FLY_API_TOKEN` repository secret.
+
+## Licence
+
+Public domain, under [CC0 1.0](LICENSE). Do what you like with it. Dependencies have their own licences.
