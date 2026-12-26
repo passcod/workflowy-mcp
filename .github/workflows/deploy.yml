@@ -32,7 +32,7 @@ jobs:
     # secret of this environment, and limit the environment to the main branch.
     environment:
       name: production
-      url: https://passcod-workflowy-mcp.fly.dev/health
+      url: https://workflowy.passcod.nz/health
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

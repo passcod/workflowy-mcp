@@ -33,13 +33,14 @@ We don't write any of your data to disk, and we have no database, accounts, cook
   their systems and those of
   [their own providers](https://fly.io/legal/sub-processors/). They may keep technical records of
   connections, such as IP addresses and times.
-- **[Workflowy](https://workflowy.com/privacy/)** receives your key and requests, as it would from any app using its API.
+- **[Workflowy](https://workflowy.com/privacy)** receives your key and requests, as it would from any app using its API.
 - **Your AI app** (such as Claude) stores your key and receives the results. That is covered by
   your agreement with its provider.
 
 We don't sell, rent, or share your data with anyone else, unless the law requires us to.
 
-The server runs in the United States.
+The server runs in Virginia, in the United States. We chose that because, as of December 2026,
+it's also where [Workflowy says it stores data](https://workflowy.com/privacy).
 
 ## Your choices
 
