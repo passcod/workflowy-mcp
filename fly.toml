@@ -1,5 +1,6 @@
-# "app" is filled in by `fly launch`.
-# Claude calls this from Anthropic's cloud, not your phone, so a US region is fine.
+app = "passcod-workflowy-mcp"
+
+# Hosted AI apps call this from their own servers, not from your device. Pick a region near them.
 primary_region = "iad"
 
 [http_service]
