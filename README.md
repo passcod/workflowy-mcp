@@ -89,7 +89,8 @@ Only at `/mcp/allow-delete`: `delete_node`
 ## Development
 
 `npm ci && npm test` runs the server against a fake Workflowy API. Pushes to `main` are tested
-and then deployed to the public server, using a `FLY_API_TOKEN` repository secret.
+and then deployed to the public server, using a `FLY_API_TOKEN` secret in the
+`production` environment.
 
 ## Licence
 

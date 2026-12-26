@@ -28,6 +28,11 @@ jobs:
     if: github.repository == 'passcod/workflowy-mcp' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     concurrency: deploy
+    # Fly can't accept GitHub's OIDC tokens, so this needs a stored deploy token. Keep it as a
+    # secret of this environment, and limit the environment to the main branch.
+    environment:
+      name: production
+      url: https://passcod-workflowy-mcp.fly.dev/health
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
