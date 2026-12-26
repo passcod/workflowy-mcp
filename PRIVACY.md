@@ -8,13 +8,13 @@ someone else's, this policy doesn't apply to it.
 
 ## What we handle, and why
 
-The service connects Claude to Workflowy, so it has to handle:
+The service connects AI apps to Workflowy, so it has to handle:
 
 - **your Workflowy API key**, to make requests to Workflowy for you
-- **your Workflowy content**, meaning whatever Claude reads or writes through the service.
+- **your Workflowy content**, meaning whatever your AI app reads or writes through the service.
   Searching, or reading a whole branch, fetches your entire outline.
 
-We use this data only to answer the requests you make through Claude. We don't use it for
+We use this data only to answer the requests you make through your AI app. We don't use it for
 analytics, advertising or training AI models, and we don't look at it.
 
 ## What we keep, and for how long
@@ -30,11 +30,12 @@ We don't write any of your data to disk, and we have no database, accounts, cook
 ## Who else is involved
 
 - **[Fly.io](https://fly.io/legal/privacy-policy/)** hosts the server, so your data passes through
-  their systems and those of their own providers. They may keep technical records of
+  their systems and those of
+  [their own providers](https://fly.io/legal/sub-processors/). They may keep technical records of
   connections, such as IP addresses and times.
 - **[Workflowy](https://workflowy.com/privacy/)** receives your key and requests, as it would from any app using its API.
-- **Claude**, or whichever AI app you connect, stores your key and receives the results. That is
-  covered by your agreement with its provider.
+- **Your AI app** (such as Claude) stores your key and receives the results. That is covered by
+  your agreement with its provider.
 
 We don't sell, rent or share your data with anyone else, unless the law requires us to.
 
@@ -42,7 +43,7 @@ The server runs in the United States.
 
 ## Your choices
 
-- To stop using the service, remove the connector from Claude and revoke the key in Workflowy.
+- To stop using the service, remove it from your AI app and revoke the key in Workflowy.
   Any cached copy is gone within about a minute, so there's nothing left for us to delete.
 - If you'd rather not trust us with your data, [host your own](README.md#host-your-own).
 

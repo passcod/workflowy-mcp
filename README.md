@@ -1,22 +1,37 @@
 # workflowy-mcp
 
-A small remote MCP server that lets Claude (web and mobile) use the Workflowy API.
-One file, no database, no accounts. This is a hobby project, not affiliated with Workflowy or Anthropic.
+A small remote MCP server for the Workflowy API. It works with any AI app that supports remote
+MCP servers over Streamable HTTP and can send an API key, on the web, desktop or mobile.
 
-You give your Workflowy API key to Claude's connector. Claude sends it with each request, and
-this server passes it on to Workflowy.
+One file, no database, no accounts. This is a hobby project, not affiliated with Workflowy.
 
-## Connect Claude
+You give your Workflowy API key to your AI app. The app sends it with each request, and this
+server passes it on to Workflowy.
 
-1. Read the warning below, and decide whether to use the public server or [host your own](#host-your-own).
-2. Get a key from https://workflowy.com/api-key
-3. Open https://claude.ai/customize/connectors and add a custom connector.
-4. URL: `https://passcod-workflowy-mcp.fly.dev/mcp`
-5. Sign-in method: **API key**, sent as `Authorization: Bearer`. Paste your Workflowy key.
+## Connect
+
+Read the warning below first, and decide whether to use the public server or
+[host your own](#host-your-own). Then get a key from https://workflowy.com/api-key and set up your app:
+
+| Setting | Value |
+| --- | --- |
+| URL | `https://passcod-workflowy-mcp.fly.dev/mcp` |
+| Transport | Streamable HTTP |
+| Authentication | `Authorization: Bearer YOUR_WORKFLOWY_API_KEY` |
+
+Apps that only support OAuth sign-in won't work.
+
+### Claude (web and mobile)
+
+1. Open https://claude.ai/customize/connectors and add a custom connector.
+2. Enter the URL above.
+3. For the sign-in method, choose **API key**, sent as `Authorization: Bearer`, and paste your Workflowy key.
+
+Once added, the connector also works in the mobile app.
 
 ## ⚠️ Using the public server means trusting me
 
-**The public server sees your Workflowy API key and everything Claude reads or writes with it.**
+**The public server sees your Workflowy API key and everything your AI app reads or writes with it.**
 That key gives full access to your outline: reading, editing and deleting.
 
 The code here doesn't store or log keys or content. You can read it: it's all in
@@ -47,7 +62,7 @@ fly apps create YOUR-APP
 fly deploy -a YOUR-APP --ha=false
 ```
 
-Then connect Claude as above, using `https://YOUR-APP.fly.dev/mcp`. There are no secrets to set.
+Then connect as above, using `https://YOUR-APP.fly.dev/mcp`. There are no secrets to set.
 
 Any host that runs a Dockerfile and provides HTTPS works too, such as Railway. The server
 listens on `PORT`, or 8080 by default.
@@ -59,7 +74,7 @@ Direct API calls: `list_targets`, `get_node`, `list_children`, `create_node`, `u
 
 Built on the export endpoint, so results can lag by about a minute: `search_nodes`, `get_tree`
 
-`delete_node` is permanent. Consider setting it to "needs approval" in Claude.
+`delete_node` is permanent. If your app can ask for approval before using a tool, turn that on for it.
 
 ## Development
 
