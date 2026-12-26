@@ -32,15 +32,9 @@ If you change your mind later, revoke the key in Workflowy.
 
 The public server comes with no guarantees, and may be slow, broken or gone at any time.
 
-### What happens to your data
-
-- Your key is held in memory only while a request is handled.
-- `search_nodes` and `get_tree` fetch your whole outline and keep it in memory for about a
-  minute, because Workflowy allows only one export per minute. It's filed under a hash of your
-  key, so other users can't reach it.
-- Nothing is written to disk. The application logs only that it started, and the error type
-  if a request crashes. A [test](test.js) checks that keys and notes don't reach the logs.
-- Traffic passes through [Fly.io](https://fly.io), which hosts the server.
+See the [privacy policy](PRIVACY.md) for what happens to your data. In short: it's used only to
+answer your requests, your outline is cached in memory for about a minute, nothing is written to
+disk, and it all passes through [Fly.io](https://fly.io), which hosts the server.
 
 ## Host your own
 
