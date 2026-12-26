@@ -92,6 +92,18 @@ test("deleting needs the opt-in URL", async () => {
   assert.equal((await post("/mcp/allow-delete")).status, 401);
 });
 
+test("the read-only URL offers no way to change anything", async () => {
+  const call = await connect(ALICE, "/mcp/read-only");
+  assert.deepEqual(call.tools.toSorted(), ["get_node", "get_tree", "list_children", "list_targets", "search_nodes"]);
+  const before = seen.length;
+  for (const name of ["create_node", "update_node", "move_node", "complete_node", "delete_node", "remove_mirror"]) {
+    const refused = await call(name, { id: "c1", parent_id: "p1", name: "x" }).catch(() => ({ error: true }));
+    assert.equal(refused.error, true, name);
+  }
+  assert.equal(seen.length, before);
+  assert.equal((await post("/mcp/read-only")).status, 401);
+});
+
 test("search and tree share one export, and keys never share data", async () => {
   const alice = await connect(ALICE), bob = await connect(BOB), bad = await connect(BAD);
   const [found, tree] = await Promise.all([alice("search_nodes", { query: "report" }), alice("get_tree", { id: "None" })]);

@@ -21,15 +21,21 @@ Read the warning below first, and decide whether to use the public server or
 
 Apps that only support OAuth sign-in won't work.
 
-### Allowing deletes
+### Choosing what your app can do
 
-By default, there is no tool for deleting nodes. To add `delete_node`, use this URL instead:
+The URL sets which tools your app is offered:
 
-`https://passcod-workflowy-mcp.fly.dev/mcp/allow-delete`
+| URL ending | Read | Create, edit, move, complete, mirror | Delete nodes |
+| --- | --- | --- | --- |
+| `/mcp/read-only` | Yes | No | No |
+| `/mcp` (default) | Yes | Yes | No |
+| `/mcp/allow-delete` | Yes | Yes | Yes |
 
 Deletes are permanent, so if your app can ask for approval before using a tool, turn that on
-for `delete_node`. The default URL isn't read-only: it can still create, overwrite, move and
-complete nodes, and remove mirrors.
+for `delete_node`.
+
+The server enforces this, but your Workflowy key itself always has full access, whichever URL
+you use.
 
 ### Claude (web and mobile)
 
@@ -79,12 +85,13 @@ listens on `PORT`, or 8080 by default.
 
 ## Tools
 
-Direct API calls: `list_targets`, `get_node`, `list_children`, `create_node`, `update_node`,
-`move_node`, `complete_node`, `uncomplete_node`, `create_mirror`, `remove_mirror`
+- **Read:** `list_targets`, `get_node`, `list_children`, `search_nodes`, `get_tree`
+- **Write:** `create_node`, `update_node`, `move_node`, `complete_node`, `uncomplete_node`,
+  `create_mirror`, `remove_mirror`
+- **Delete:** `delete_node`
 
-Built on the export endpoint, so results can lag by about a minute: `search_nodes`, `get_tree`
-
-Only at `/mcp/allow-delete`: `delete_node`
+Most are direct API calls. `search_nodes` and `get_tree` are built on the export endpoint, so
+their results can lag by about a minute.
 
 ## Development
 
