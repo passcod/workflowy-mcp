@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-const ALICE = "alice-key-DO-NOT-LOG", BOB = "bob-key-DO-NOT-LOG", BAD = "bad-key-DO-NOT-LOG";
+const ALICE = "alice-key-DO-NOT-LOG", BOB = "bob-key-DO-NOT-LOG", CAROL = "carol-key-DO-NOT-LOG", BAD = "bad-key-DO-NOT-LOG";
 const NOTE = "private-note-DO-NOT-LOG";
 const outlines = {
   [ALICE]: [
@@ -16,6 +16,8 @@ const outlines = {
     { id: "c2", parent_id: "p1", name: "Old report", priority: 1, completedAt: 5 },
   ],
   [BOB]: [],
+  [CAROL]: [["a", null], ["b", null], ["done", null], ["a1", "a"], ["a2", "a"], ["b1", "b"], ["a1a", "a1"], ["a1a1", "a1a"], ["a1a1x", "a1a1"]]
+    .map(([id, parent_id], priority) => ({ id, parent_id, priority, name: id[0].toUpperCase() + id.slice(1), completed: id === "done" })),
 };
 const exports_ = {}, seen = [];
 const fake = http.createServer(async (req, res) => {
@@ -78,8 +80,11 @@ test("each tool calls the right endpoint", async () => {
     assert.equal((await call(tool, args)).error, false, tool);
     assert.equal(seen.at(-1), want);
   }
-  const kids = JSON.parse((await call("list_children", { parent_id: "p1" })).text).nodes;
-  assert.deepEqual(kids.map((n) => n.id), ["c2", "c1"]);
+  const list = async (args) => JSON.parse((await call("list_children", { parent_id: "p1", ...args })).text);
+  const active = await list({}), all = await list({ include_completed: true });
+  assert.deepEqual(active.nodes.map((n) => n.id), ["c1"]);
+  assert.equal(active.completed_hidden, 1);
+  assert.deepEqual(all.nodes.map((n) => n.id), ["c2", "c1"]);
 });
 
 test("deleting needs the opt-in URL", async () => {
@@ -106,12 +111,24 @@ test("the read-only URL offers no way to change anything", async () => {
 
 test("search and tree share one export, and keys never share data", async () => {
   const alice = await connect(ALICE), bob = await connect(BOB), bad = await connect(BAD);
-  const [found, tree] = await Promise.all([alice("search_nodes", { query: "report" }), alice("get_tree", { id: "None" })]);
+  const [found, tree] = await Promise.all([alice("search_nodes", { query: "report" }), alice("get_tree", { id: "None", include_completed: true })]);
   assert.equal(JSON.parse(found.text).total, 1);
   assert.match(tree.text, /Work[\s\S]*Old report[\s\S]*Ship report/);
   assert.equal(exports_[ALICE], 1);
   assert.equal(JSON.parse((await bob("search_nodes", { query: "report" })).text).total, 0);
   assert.equal((await bad("search_nodes", { query: "report" })).error, true);
+});
+
+test("get_tree goes level by level and says what it left out", async () => {
+  const call = await connect(CAROL);
+  const tree = async (args) => (await call("get_tree", args)).text.split("\n");
+  assert.deepEqual(await tree({ id: "None" }), ["Data age: 0s. 1 completed left out",
+    "- A (a)", "  - A1 (a1)", "    - A1a (a1a) +1", "  - A2 (a2)", "- B (b)", "  - B1 (b1)"]);
+  // A small limit still shows every top-level node before going deeper.
+  assert.deepEqual((await tree({ id: "None", max_nodes: 3 })).slice(1), ["- A (a) +1", "  - A1 (a1) +1", "- B (b) +1"]);
+  assert.match((await tree({ id: "None", max_nodes: 1 }))[0], /Stopped at max_nodes \(1\)\. \+1 more at the top level/);
+  assert.deepEqual((await tree({ id: "a", max_depth: 1 })).slice(1), ["- A (a)", "  - A1 (a1) +1", "  - A2 (a2)"]);
+  assert.deepEqual((await tree({ id: "done" })).slice(1), ["- [x] Done (done)"]); // asked for by ID
 });
 
 test("bad requests are refused", async () => {

@@ -83,6 +83,7 @@ const position = z.union([z.enum(["top", "bottom"]), z.number().int().min(0)]).o
   .describe('"top" (default), "bottom", or a 0-based index');
 const layoutMode = z.enum(["bullets", "todo", "h1", "h2", "h3", "code-block", "quote-block"]).optional();
 const note = z.string().optional();
+const include_completed = z.boolean().default(false);
 
 const READ = { readOnlyHint: true };
 const WRITE = { readOnlyHint: false, destructiveHint: false };
@@ -112,10 +113,12 @@ function buildServer(key, allowed) {
   // Direct API endpoints
   tool("list_targets", READ, "List shortcuts and system targets such as inbox.", {}, () => wf("GET", "/targets"));
   tool("get_node", READ, "Get one node, live.", { id }, (a) => wf("GET", node(a.id)));
-  tool("list_children", READ, "List a node's direct children in display order, live.", { parent_id }, async (a) => {
-    const { nodes } = await wf("GET", `/nodes?${new URLSearchParams(a)}`);
-    return { nodes: nodes.sort(byPriority) };
-  });
+  tool("list_children", READ, "List a node's direct children in display order, live. Completed ones are left out unless asked for.",
+    { parent_id, include_completed }, async ({ parent_id, include_completed }) => {
+      const { nodes } = await wf("GET", `/nodes?${new URLSearchParams({ parent_id })}`);
+      const shown = nodes.filter((n) => include_completed || !isDone(n)).sort(byPriority);
+      return { nodes: shown, completed_hidden: nodes.length - shown.length || undefined };
+    });
   tool("create_node", WRITE,
     "Create a node. Multi-line names create several nodes at once: the first line is the node and later lines become its children. Separate siblings with a blank line. Supports markdown: **bold**, [text](url), # headings, - bullets, - [ ] todos, > quotes.",
     { parent_id, name: z.string().min(1), note, layoutMode, position }, (a) => wf("POST", "/nodes", a));
@@ -136,7 +139,7 @@ function buildServer(key, allowed) {
   // Built on the export endpoint
   tool("search_nodes", READ,
     "Search names and notes across the whole outline. Every word must match. May lag live edits by about a minute.",
-    { query: z.string().min(1), include_completed: z.boolean().default(false), limit: z.number().int().min(1).max(200).default(30) },
+    { query: z.string().min(1), include_completed, limit: z.number().int().min(1).max(200).default(30) },
     async ({ query, include_completed, limit }) => {
       const o = await outline();
       const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -160,10 +163,10 @@ function buildServer(key, allowed) {
       };
     });
   tool("get_tree", READ,
-    "Read a node and everything under it as an indented list with IDs. May lag live edits by about a minute.",
+    "Read a node and what's under it as an indented list with IDs. Fills in level by level, so if it hits max_nodes you still get an overview. \"+N\" marks nodes with N more children to read. May lag live edits by about a minute.",
     { id: z.string().min(1).describe('Same values as parent_id; "None" for the whole outline'),
-      max_depth: z.number().int().min(1).max(50).default(10), max_nodes: z.number().int().min(1).max(3000).default(500),
-      include_completed: z.boolean().default(true) },
+      max_depth: z.number().int().min(1).max(50).default(3).describe("How many levels to show below the node"),
+      max_nodes: z.number().int().min(1).max(3000).default(300), include_completed },
     async ({ id, max_depth, max_nodes, include_completed }) => {
       const o = await outline();
       let root = null;
@@ -177,21 +180,43 @@ function buildServer(key, allowed) {
           if (!root) throw new Error("That node is newer than the cached outline. Retry in a minute or use list_children.");
         }
       }
-      const lines = [];
-      let cut = false;
-      const walk = (n, depth) => {
-        if (!include_completed && isDone(n)) return;
-        if (lines.length >= max_nodes) { cut = true; return; }
-        const box = isDone(n) ? "[x] " : n.data?.layoutMode === "todo" ? "[ ] " : "";
-        const noteText = n.note ? ` | note: ${n.note.replace(/\n/g, " / ")}` : "";
-        lines.push(`${"  ".repeat(depth)}- ${box}${n.name} (${n.id})${noteText}`);
-        const kids = o.children.get(n.id) ?? [];
-        if (depth < max_depth) kids.forEach((k) => walk(k, depth + 1));
-        else if (kids.length) cut = true;
+      let hidden = 0;
+      const kidsOf = (n) => {
+        const kids = o.children.get(n?.id ?? null) ?? [];
+        const shown = kids.filter((k) => include_completed || !isDone(k));
+        hidden += kids.length - shown.length;
+        return shown;
       };
-      if (root) walk(root, 0);
-      else (o.children.get(null) ?? []).forEach((n) => walk(n, 0));
-      return `Data age: ${age(o)}s${cut ? ". TRUNCATED: raise max_nodes/max_depth or read a smaller branch" : ""}\n${lines.join("\n")}`;
+      // Pick nodes level by level, then print them in outline order.
+      const picked = new Map(); // node -> { shown: its picked children, more: how many were left out }
+      let count = root ? 1 : 0;
+      for (let level = [root], depth = 0; level.length; depth++) {
+        const next = [];
+        for (const n of level) {
+          const kids = kidsOf(n);
+          const shown = depth < max_depth ? kids.slice(0, max_nodes - count) : [];
+          count += shown.length;
+          picked.set(n, { shown, more: kids.length - shown.length });
+          next.push(...shown);
+        }
+        level = next;
+      }
+      const lines = [];
+      const print = (n, depth) => {
+        const { shown, more } = picked.get(n);
+        if (n) {
+          const box = isDone(n) ? "[x] " : n.data?.layoutMode === "todo" ? "[ ] " : "";
+          const noteText = n.note ? ` | note: ${n.note.replace(/\n/g, " / ")}` : "";
+          lines.push(`${"  ".repeat(depth)}- ${box}${n.name} (${n.id})${more ? ` +${more}` : ""}${noteText}`);
+        }
+        shown.forEach((k) => print(k, n ? depth + 1 : 0));
+      };
+      print(root, 0);
+      const info = [`Data age: ${age(o)}s`];
+      if (count >= max_nodes) info.push(`Stopped at max_nodes (${max_nodes})`);
+      if (!root && picked.get(null).more) info.push(`+${picked.get(null).more} more at the top level`);
+      if (hidden) info.push(`${hidden} completed left out`);
+      return `${info.join(". ")}\n${lines.join("\n")}`;
     });
   return server;
 }
