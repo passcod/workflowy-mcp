@@ -1,4 +1,5 @@
-# "app" is filled in by `fly launch`.
+app = "passcod-workflowy-mcp"
+
 # Claude calls this from Anthropic's cloud, not your phone, so a US region is fine.
 primary_region = "iad"
 

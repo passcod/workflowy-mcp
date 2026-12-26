@@ -2,6 +2,7 @@
 // https://workflowy.com/api-reference/
 // Each request carries the caller's own Workflowy API key as its bearer token.
 // The key is passed on to Workflowy and is never stored or logged.
+// Keep it that way: never log requests, headers, tool arguments or error messages.
 import http from "node:http";
 import { createHash } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -9,6 +10,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { z } from "zod";
 
 const PORT = process.env.PORT || 8080;
+const COMMIT = process.env.COMMIT || "unknown";
 const API = process.env.WORKFLOWY_API_URL || "https://workflowy.com/api/v1";
 
 // ---------- Workflowy API ----------
@@ -28,15 +30,22 @@ const byPriority = (a, b) => a.priority - b.priority;
 const node = (id) => `/nodes/${encodeURIComponent(id.replace(/^.*#\//, ""))}`;
 
 // The API has no search, and full export is limited to 1 request/minute,
-// so keep each key's last export in memory and refresh it once it is a minute old.
+// so keep each key's last export in memory and drop it after a minute.
 // Entries are looked up by a hash of the key, so one key can never see another's data.
 const cache = new Map();
-const MAX_CACHED = 5;
+const TTL = 61_000;
+const MAX_NODES = 150_000; // across all cached outlines, to bound memory
 async function loadOutline(key) {
   const slot = createHash("sha256").update(key).digest("hex");
   const hit = cache.get(slot);
-  if (hit && Date.now() - hit.at < 61_000) return hit.data;
-  const data = request(key, "GET", "/nodes-export").then(({ nodes }) => {
+  if (hit) return hit.data;
+  const entry = { size: 0 };
+  const drop = () => {
+    clearTimeout(entry.timer);
+    if (cache.get(slot) === entry) cache.delete(slot);
+  };
+  entry.drop = drop;
+  entry.data = request(key, "GET", "/nodes-export").then(({ nodes }) => {
     const byId = new Map(nodes.map((n) => [n.id, n]));
     const children = new Map();
     for (const n of nodes) {
@@ -44,14 +53,21 @@ async function loadOutline(key) {
       children.has(p) ? children.get(p).push(n) : children.set(p, [n]);
     }
     for (const list of children.values()) list.sort(byPriority);
+    entry.size = nodes.length;
+    entry.timer = setTimeout(drop, TTL);
+    let total = 0;
+    for (const e of cache.values()) total += e.size;
+    for (const e of [...cache.values()]) {
+      if (total <= MAX_NODES) break;
+      if (e === entry || !e.size) continue;
+      total -= e.size;
+      e.drop();
+    }
     return { at: Date.now(), nodes, byId, children };
   });
-  const entry = { at: Date.now(), data };
-  cache.delete(slot);
   cache.set(slot, entry);
-  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
-  data.catch(() => cache.get(slot) === entry && cache.delete(slot)); // don't keep failures
-  return data;
+  entry.data.catch(drop); // don't keep failures
+  return entry.data;
 }
 const plain = (s) => (s ?? "").replace(/<[^>]+>/g, "");
 const isDone = (n) => Boolean(n.completed ?? n.completedAt);
@@ -172,24 +188,44 @@ function buildServer(key) {
 }
 
 // ---------- HTTP ----------
+const MAX_BODY = 1_000_000;
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) {
+    if ((size += c.length) > MAX_BODY) return null;
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 http.createServer(async (req, res) => {
   const send = (code, msg) => res.writeHead(code, { "Content-Type": "application/json" }).end(JSON.stringify(msg));
   const path = req.url.split("?")[0];
-  if (path === "/health") return send(200, { ok: true });
+  if (path === "/health") return send(200, { ok: true, commit: COMMIT });
 
   if (path !== "/mcp") return send(404, { error: "not found" });
-  const key = req.headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  const key = req.headers.authorization?.match(/^Bearer +([\x21-\x7e]{1,512})$/i)?.[1];
   if (!key) return send(401, { error: "Send your Workflowy API key as a bearer token" });
   if (req.method !== "POST") return send(405, { error: "method not allowed" });
+
+  let body;
+  try {
+    const raw = await readBody(req);
+    if (raw === null) return send(413, { error: "request too large" });
+    body = JSON.parse(raw);
+  } catch {
+    return res.headersSent || res.destroyed ? undefined : send(400, { error: "invalid JSON" });
+  }
 
   const server = buildServer(key); // stateless: a fresh server per request
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => { transport.close(); server.close(); });
   try {
     await server.connect(transport);
-    await transport.handleRequest(req, res);
+    await transport.handleRequest(req, res, body);
   } catch (e) {
-    console.error(e.message);
+    console.error("request failed:", e?.name); // the message could contain user data
     if (!res.headersSent) send(500, { error: "internal error" });
   }
 }).listen(PORT, "0.0.0.0", () => console.log(`listening on ${PORT}`));
