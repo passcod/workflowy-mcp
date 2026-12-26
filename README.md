@@ -1,7 +1,7 @@
 # workflowy-mcp
 
 A small remote MCP server for the Workflowy API. It works with any AI app that supports remote
-MCP servers over Streamable HTTP and can send an API key, on the web, desktop or mobile.
+MCP servers over Streamable HTTP and can send an API key, on the web, desktop, or mobile.
 
 This is a hobby project, not affiliated with Workflowy.
 
@@ -48,7 +48,7 @@ Once added, the connector also works in the mobile app.
 ## ⚠️ Using the public server means trusting me
 
 **The public server sees your Workflowy API key and everything your AI app reads or writes with it.**
-That key gives full access to your outline: reading, editing and deleting.
+That key gives full access to your outline: reading, editing, and deleting.
 
 The code here doesn't store or log keys or content. You can read it: it's all in
 [`server.js`](server.js). GitHub Actions deploys it from this repository, and
@@ -61,7 +61,7 @@ reasonable if it isn't, host your own. It takes a few minutes.
 
 If you change your mind later, revoke the key in Workflowy.
 
-The public server comes with no guarantees, and may be slow, broken or gone at any time.
+The public server comes with no guarantees, and may be slow, broken, or gone at any time.
 
 See the [privacy policy](PRIVACY.md) for what happens to your data. In short: it's used only to
 answer your requests, your outline is cached in memory for about a minute, nothing is written to

@@ -2,7 +2,7 @@
 // https://workflowy.com/api-reference/
 // Each request carries the caller's own Workflowy API key as its bearer token.
 // The key is passed on to Workflowy and is never stored or logged.
-// Keep it that way: never log requests, headers, tool arguments or error messages.
+// Keep it that way: never log requests, headers, tool arguments, or error messages.
 import http from "node:http";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -78,7 +78,7 @@ const age = (o) => Math.round((Date.now() - o.at) / 1000);
 // ---------- Tools ----------
 const id = z.string().min(1).describe("Node ID, 12-character short ID, or Workflowy link");
 const parent_id = z.string().min(1).describe(
-  'Node ID, short ID, link, shortcut key, "None" (top level), "inbox", "today", "tomorrow", "next_week", "calendar", or a date as YYYY, YYYY-MM or YYYY-MM-DD');
+  'Node ID, short ID, link, shortcut key, "None" (top level), "inbox", "today", "tomorrow", "next_week", "calendar", or a date as YYYY, YYYY-MM, or YYYY-MM-DD');
 const position = z.union([z.enum(["top", "bottom"]), z.number().int().min(0)]).optional()
   .describe('"top" (default), "bottom", or a 0-based index');
 const layoutMode = z.enum(["bullets", "todo", "h1", "h2", "h3", "code-block", "quote-block"]).optional();
@@ -119,7 +119,7 @@ function buildServer(key, allowed) {
   tool("create_node", WRITE,
     "Create a node. Multi-line names create several nodes at once: the first line is the node and later lines become its children. Separate siblings with a blank line. Supports markdown: **bold**, [text](url), # headings, - bullets, - [ ] todos, > quotes.",
     { parent_id, name: z.string().min(1), note, layoutMode, position }, (a) => wf("POST", "/nodes", a));
-  tool("update_node", DESTRUCTIVE, "Overwrite a node's name, note or layout. Omitted fields are unchanged.",
+  tool("update_node", DESTRUCTIVE, "Overwrite a node's name, note, or layout. Omitted fields are unchanged.",
     { id, name: z.string().optional(), note, layoutMode }, ({ id, ...b }) => wf("POST", node(id), b));
   tool("move_node", WRITE, "Move a node, with everything under it, to a new parent.",
     { id, parent_id, position }, ({ id, ...b }) => wf("POST", `${node(id)}/move`, b));
@@ -170,7 +170,7 @@ function buildServer(key, allowed) {
       if (id !== "None") {
         const bare = id.replace(/^.*#\//, "");
         root = o.byId.get(bare) ?? o.nodes.find((n) => n.id.endsWith(bare) && bare.length === 12);
-        if (!root) { // shortcut, inbox or date: resolve through a child
+        if (!root) { // shortcut, inbox, or date: resolve through a child
           const { nodes } = await wf("GET", `/nodes?${new URLSearchParams({ parent_id: id })}`);
           if (!nodes.length) return "(no children)";
           root = o.byId.get(nodes[0].parent_id);
