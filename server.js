@@ -5,6 +5,8 @@
 // Keep it that way: never log requests, headers, tool arguments or error messages.
 import http from "node:http";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { Marked } from "marked";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
@@ -194,6 +196,50 @@ function buildServer(key, allowed) {
   return server;
 }
 
+// ---------- Web pages, rendered from the Markdown files in this repository ----------
+const REPO = "https://github.com/passcod/workflowy-mcp";
+const LOCAL = { "README.md": "/", "PRIVACY.md": "/privacy" };
+const marked = new Marked({
+  walkTokens(token) { // relative links go to our own pages, or to the file on GitHub
+    if (token.type !== "link" || /^(https?:|#)/.test(token.href)) return;
+    const [file, anchor] = token.href.split("#");
+    token.href = (LOCAL[file] ?? `${REPO}/blob/main/${file}`) + (anchor ? `#${anchor}` : "");
+  },
+  renderer: {
+    heading({ tokens, depth, text }) { // same anchors as GitHub
+      const slug = text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+      return `<h${depth} id="${slug}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
+    },
+  },
+});
+const page = (file, title) => `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 1rem/1.6 system-ui, sans-serif; max-width: 44rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; overflow-wrap: break-word; }
+  nav { display: flex; gap: 1.25rem; }
+  h1, h2, h3 { line-height: 1.25; margin-top: 2em; }
+  h1 { margin-top: 1em; }
+  code { font: .9em ui-monospace, monospace; background: #8882; padding: .1em .3em; border-radius: 4px; }
+  pre { background: #8882; padding: 1rem; border-radius: 6px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { display: block; overflow-x: auto; border-collapse: collapse; }
+  th, td { border: 1px solid #8886; padding: .4rem .7rem; text-align: left; }
+  td code { overflow-wrap: anywhere; }
+</style>
+<nav><a href="/">Home</a> <a href="/privacy">Privacy</a> <a href="${REPO}">Source code</a></nav>
+<main>
+${marked.parse(readFileSync(new URL(file, import.meta.url), "utf8"))}</main>
+</html>
+`;
+const PAGES = {
+  "/": page("README.md", "Workflowy MCP server"),
+  "/privacy": page("PRIVACY.md", "Privacy policy: Workflowy MCP server"),
+};
+
 // ---------- HTTP ----------
 const MAX_BODY = 1_000_000;
 async function readBody(req) {
@@ -211,6 +257,15 @@ http.createServer(async (req, res) => {
   const path = req.url.split("?")[0];
   if (path === "/health") return send(200, { ok: true, commit: COMMIT });
 
+  if (Object.hasOwn(PAGES, path)) {
+    if (req.method !== "GET" && req.method !== "HEAD") return send(405, { error: "method not allowed" });
+    return res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+      "Cache-Control": "public, max-age=300",
+    }).end(req.method === "HEAD" ? undefined : PAGES[path]);
+  }
+
   const allowed = Object.hasOwn(MODES, path) && MODES[path];
   if (!allowed) return send(404, { error: "not found" });
   const key = req.headers.authorization?.match(/^Bearer +([\x21-\x7e]{1,512})$/i)?.[1];
@@ -220,7 +275,10 @@ http.createServer(async (req, res) => {
   let body;
   try {
     const raw = await readBody(req);
-    if (raw === null) return send(413, { error: "request too large" });
+    if (raw === null) {
+      res.setHeader("Connection", "close"); // the rest of the body was never read
+      return send(413, { error: "request too large" });
+    }
     body = JSON.parse(raw);
   } catch {
     return res.headersSent || res.destroyed ? undefined : send(400, { error: "invalid JSON" });

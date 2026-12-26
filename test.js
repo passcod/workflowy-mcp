@@ -124,6 +124,26 @@ test("bad requests are refused", async () => {
   assert.deepEqual(await (await fetch(`${URL_}/health`)).json(), { ok: true, commit: "abc123" });
 });
 
+test("the web pages render, and their links work", async () => {
+  const get = async (path) => {
+    const res = await fetch(URL_ + path);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("content-type"), /^text\/html/);
+    return res.text();
+  };
+  const pages = { "/": await get("/"), "/privacy": await get("/privacy") };
+  assert.match(pages["/privacy"], /<h1 id="privacy-policy">/);
+  for (const [path, html] of Object.entries(pages)) {
+    for (const [, href] of html.matchAll(/href="([^"]+)"/g)) {
+      if (href.startsWith("https://")) continue;
+      const url = new URL(href, `http://x${path}`);
+      assert.ok(pages[url.pathname], `${path} links to ${href}`);
+      if (url.hash) assert.ok(pages[url.pathname].includes(`id="${url.hash.slice(1)}"`), `${path} links to ${href}`);
+    }
+  }
+  assert.equal((await post("/")).status, 405);
+});
+
 test("keys and notes never reach the logs", () => {
   assert.equal(logs, `listening on ${PORT}\n`);
 });
