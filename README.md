@@ -21,6 +21,16 @@ Read the warning below first, and decide whether to use the public server or
 
 Apps that only support OAuth sign-in won't work.
 
+### Allowing deletes
+
+By default, there is no tool for deleting nodes. To add `delete_node`, use this URL instead:
+
+`https://passcod-workflowy-mcp.fly.dev/mcp/allow-delete`
+
+Deletes are permanent, so if your app can ask for approval before using a tool, turn that on
+for `delete_node`. The default URL isn't read-only: it can still create, overwrite, move and
+complete nodes, and remove mirrors.
+
 ### Claude (web and mobile)
 
 1. Open https://claude.ai/customize/connectors and add a custom connector.
@@ -70,11 +80,11 @@ listens on `PORT`, or 8080 by default.
 ## Tools
 
 Direct API calls: `list_targets`, `get_node`, `list_children`, `create_node`, `update_node`,
-`move_node`, `complete_node`, `uncomplete_node`, `delete_node`, `create_mirror`, `remove_mirror`
+`move_node`, `complete_node`, `uncomplete_node`, `create_mirror`, `remove_mirror`
 
 Built on the export endpoint, so results can lag by about a minute: `search_nodes`, `get_tree`
 
-`delete_node` is permanent. If your app can ask for approval before using a tool, turn that on for it.
+Only at `/mcp/allow-delete`: `delete_node`
 
 ## Development
 

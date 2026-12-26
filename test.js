@@ -47,19 +47,21 @@ before(async () => {
 });
 after(() => { server.kill(); fake.close(); });
 
-async function connect(key) {
+async function connect(key, path = "/mcp") {
   const client = new Client({ name: "test", version: "1" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${URL_}/mcp`),
+  await client.connect(new StreamableHTTPClientTransport(new URL(URL_ + path),
     { requestInit: { headers: { Authorization: `Bearer ${key}` } } }));
-  return async (name, args = {}) => {
+  const call = async (name, args = {}) => {
     const r = await client.callTool({ name, arguments: args });
     return { error: Boolean(r.isError), text: r.content[0].text };
   };
+  call.tools = (await client.listTools()).tools.map((t) => t.name);
+  return call;
 }
 const post = (path, headers = {}, body) => fetch(URL_ + path, { method: "POST", headers, body });
 
 test("each tool calls the right endpoint", async () => {
-  const call = await connect(ALICE);
+  const call = await connect(ALICE, "/mcp/allow-delete");
   const id = "https://workflowy.com/#/c1";
   for (const [tool, args, want] of [
     ["list_targets", {}, "GET /targets"],
@@ -78,6 +80,16 @@ test("each tool calls the right endpoint", async () => {
   }
   const kids = JSON.parse((await call("list_children", { parent_id: "p1" })).text).nodes;
   assert.deepEqual(kids.map((n) => n.id), ["c2", "c1"]);
+});
+
+test("deleting needs the opt-in URL", async () => {
+  const normal = await connect(ALICE), optedIn = await connect(ALICE, "/mcp/allow-delete");
+  assert.deepEqual(optedIn.tools.filter((t) => !normal.tools.includes(t)), ["delete_node"]);
+  const before = seen.length;
+  const refused = await normal("delete_node", { id: "c1" }).catch(() => ({ error: true }));
+  assert.equal(refused.error, true);
+  assert.equal(seen.length, before); // nothing was sent to Workflowy
+  assert.equal((await post("/mcp/allow-delete")).status, 401);
 });
 
 test("search and tree share one export, and keys never share data", async () => {

@@ -86,7 +86,7 @@ const READ = { readOnlyHint: true };
 const WRITE = { readOnlyHint: false, destructiveHint: false };
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true };
 
-function buildServer(key) {
+function buildServer(key, allowDelete) {
   const wf = (...args) => request(key, ...args);
   const outline = () => loadOutline(key);
   const server = new McpServer({ name: "workflowy", version: "1.0.0" });
@@ -116,7 +116,7 @@ function buildServer(key) {
     { id, parent_id, position }, ({ id, ...b }) => wf("POST", `${node(id)}/move`, b));
   tool("complete_node", WRITE, "Mark a node complete.", { id }, (a) => wf("POST", `${node(a.id)}/complete`));
   tool("uncomplete_node", WRITE, "Mark a node not complete.", { id }, (a) => wf("POST", `${node(a.id)}/uncomplete`));
-  tool("delete_node", DESTRUCTIVE,
+  if (allowDelete) tool("delete_node", DESTRUCTIVE,
     "Permanently delete a node and everything under it. Cannot be undone through the API: confirm with the user first.",
     { id }, (a) => wf("DELETE", node(a.id)));
   tool("create_mirror", WRITE, "Mirror a node under another parent.",
@@ -204,7 +204,9 @@ http.createServer(async (req, res) => {
   const path = req.url.split("?")[0];
   if (path === "/health") return send(200, { ok: true, commit: COMMIT });
 
-  if (path !== "/mcp") return send(404, { error: "not found" });
+  // delete_node is only offered to clients that opt in through the URL.
+  const allowDelete = path === "/mcp/allow-delete";
+  if (path !== "/mcp" && !allowDelete) return send(404, { error: "not found" });
   const key = req.headers.authorization?.match(/^Bearer +([\x21-\x7e]{1,512})$/i)?.[1];
   if (!key) return send(401, { error: "Send your Workflowy API key as a bearer token" });
   if (req.method !== "POST") return send(405, { error: "method not allowed" });
@@ -218,7 +220,7 @@ http.createServer(async (req, res) => {
     return res.headersSent || res.destroyed ? undefined : send(400, { error: "invalid JSON" });
   }
 
-  const server = buildServer(key); // stateless: a fresh server per request
+  const server = buildServer(key, allowDelete); // stateless: a fresh server per request
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => { transport.close(); server.close(); });
   try {
