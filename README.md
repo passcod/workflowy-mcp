@@ -93,6 +93,9 @@ listens on `PORT`, or 8080 by default.
 Most are direct API calls. `search_nodes` and `get_tree` are built on the export endpoint, so
 their results can lag by about a minute.
 
+Completed nodes are left out of lists, trees, and searches unless your app asks for them.
+`get_tree` shows three levels by default (`max_depth`), and marks nodes that have more inside.
+
 ## Development
 
 `npm ci && npm test` runs the server against a fake Workflowy API. Pushes to `main` are deployed.
